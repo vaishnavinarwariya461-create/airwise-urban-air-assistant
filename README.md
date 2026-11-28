@@ -18,9 +18,9 @@ AirWise combines three layers of decision-making:
    - Tracks daily household `kg CO₂e` and `g PM2.5` avoided, plus a **90-Day Neighborhood Multiplier** slider showing how 1 to 1,000 adopting households reduce winter smog loads collectively.
 
 ## How the Solution Works
-- **Frontend**: React 19 + TypeScript + Tailwind CSS (`src/components/*`), designed with accessible semantic HTML, `tabular-nums` telemetry, non-hue-only severity indicators, and `prefers-reduced-motion` support.
-- **Backend**: Express + Vite server (`server.ts`) enforcing server-only `GEMINI_API_KEY` handling, input validation/sanitization, TTL caching on Open-Meteo calls, and SSRF-safe allowlisted API endpoints.
-- **Testing**: Deterministic unit tests (`src/lib/airQuality.test.ts`) built with `node:test` covering AQI severity classification, inversion risk scoring, ventilation window selection, diminishing-returns impact math, and input validation.
+- **Frontend**: Modular React 19 + TypeScript + Tailwind CSS components (`src/components/*`, `src/lib/planExport.ts`) wrapped in a top-level `ErrorBoundary`, with semantic HTML, WAI-ARIA `tablist`/`tabpanel` and `log` roles, keyboard-navigable 24-hour diurnal SVG chart, `tabular-nums` telemetry, non-hue-only severity indicators, and `prefers-reduced-motion` support.
+- **Backend**: Modular Express application (`server/app.ts`, `server/validators.ts`, `server/services/openMeteo.ts`, `server/services/geminiAdvisor.ts`) mounted by `server.ts` locally and `api/[...route].ts` on Vercel, enforcing server-only `GEMINI_API_KEY` handling, input validation/sanitization, security headers, per-IP rate limiting on AI routes, TTL caching on Open-Meteo calls, and SSRF-safe allowlisted endpoints.
+- **Testing**: Automated unit and HTTP integration tests (`npm test` -> `src/lib/airQuality.test.ts` and `server/api.test.ts`) built with `node:test` covering AQI severity classification, inversion risk scoring, ventilation window selection, diminishing-returns impact math, plan export formatting, input validation, security headers, and Express API validation routes.
 
 ## Assumptions Made
 - **Indoor Baseline Infiltration**: Unmitigated urban indoor PM2.5 during winter smog episodes is modeled at `0.68 × outdoor PM2.5`, reflecting typical residential building infiltration without active HEPA filtration.

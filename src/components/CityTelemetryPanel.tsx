@@ -14,6 +14,7 @@ import {
   estimateVentilationWindow,
   getAqiSeverity,
 } from '../lib/airQuality';
+import { DiurnalSmogChart } from './DiurnalSmogChart';
 
 interface CityTelemetryPanelProps {
   airQuality: AirQualitySnapshot;
@@ -31,7 +32,6 @@ export const CityTelemetryPanel: React.FC<CityTelemetryPanelProps> = ({
   onSelectPreset,
 }) => {
   const [query, setQuery] = useState('');
-  const [hoveredHourIndex, setHoveredHourIndex] = useState<number | null>(null);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const severity = getAqiSeverity(airQuality.usAqi);
@@ -44,42 +44,6 @@ export const CityTelemetryPanel: React.FC<CityTelemetryPanelProps> = ({
     }
   };
 
-  // Build SVG polyline points for 24-hour diurnal curve
-  const hourly = airQuality.hourly;
-  const maxPm = Math.max(40, ...hourly.map((h) => h.pm25));
-  const svgW = 640;
-  const svgH = 156;
-  const padX = 24;
-  const padTop = 18;
-  const padBottom = 26;
-  const plotW = svgW - padX * 2;
-  const plotH = svgH - padTop - padBottom;
-
-  const points = hourly.map((pt, idx) => {
-    const x = hourly.length > 1 ? padX + (idx / (hourly.length - 1)) * plotW : padX;
-    const y = padTop + plotH - (pt.pm25 / maxPm) * plotH;
-    return { x, y, ...pt, idx };
-  });
-
-  const polylineStr = points.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
-  const areaStr =
-    points.length > 0
-      ? `${padX},${padTop + plotH} ${polylineStr} ${points[points.length - 1].x.toFixed(1)},${padTop + plotH}`
-      : '';
-
-  const bestStartIdx = Math.max(
-    0,
-    hourly.findIndex((h) => h.hourLabel === ventilation.bestStartHour),
-  );
-  const bestEndIdx = Math.min(hourly.length - 1, bestStartIdx + 2);
-  const bestX1 = points[bestStartIdx]?.x ?? padX;
-  const bestX2 = points[bestEndIdx]?.x ?? padX + 40;
-
-  const activePoint =
-    hoveredHourIndex !== null && points[hoveredHourIndex]
-      ? points[hoveredHourIndex]
-      : points[Math.min(13, Math.max(0, points.length - 1))];
-
   const SeverityIcon =
     severity.level === 'good'
       ? CheckCircle2
@@ -91,6 +55,7 @@ export const CityTelemetryPanel: React.FC<CityTelemetryPanelProps> = ({
     <section
       id="overview"
       aria-labelledby="overview-heading"
+      aria-busy={isLoadingCity}
       className="scroll-mt-20 border-b border-slate-200 bg-white"
     >
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
@@ -164,6 +129,7 @@ export const CityTelemetryPanel: React.FC<CityTelemetryPanelProps> = ({
               <button
                 key={preset.city}
                 type="button"
+                aria-pressed={isActive}
                 onClick={() => onSelectPreset(preset)}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
                   isActive
@@ -281,7 +247,7 @@ export const CityTelemetryPanel: React.FC<CityTelemetryPanelProps> = ({
                   Pollutant Breakdown &amp; 24-Hour Smog Window
                 </h2>
                 <span className="text-xs text-slate-500">
-                  Concentrations in µg/m³ · Hover chart to inspect hour
+                  Concentrations in µg/m³ · Hover or use arrow keys to inspect hour
                 </span>
               </div>
 
@@ -333,117 +299,11 @@ export const CityTelemetryPanel: React.FC<CityTelemetryPanelProps> = ({
               </div>
             </div>
 
-            {/* Interactive SVG 24-hour Diurnal PM2.5 Chart */}
-            <div className="mt-5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
-                <div className="text-slate-700">
-                  <span className="font-semibold text-teal-800">
-                    Lowest-smog window: {ventilation.bestStartHour}–{ventilation.bestEndHour}
-                  </span>
-                  <span className="text-slate-400 mx-2" aria-hidden="true">
-                    ·
-                  </span>
-                  <span>
-                    {ventilation.shouldKeepSealed
-                      ? 'Keep windows sealed; rely on filtration'
-                      : 'Brief 15-min cross-ventilation feasible'}
-                  </span>
-                </div>
-                {activePoint && (
-                  <div className="font-mono text-xs text-slate-700 tabular-nums">
-                    {activePoint.hourLabel} · PM2.5 {activePoint.pm25.toFixed(1)} µg/m³ · AQI {activePoint.aqi}
-                  </div>
-                )}
-              </div>
-
-              <div className="w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-50/60 p-2">
-                <svg
-                  viewBox={`0 0 ${svgW} ${svgH}`}
-                  className="w-full h-40 select-none"
-                  role="img"
-                  aria-label={`24-hour PM2.5 diurnal smog curve for ${airQuality.city}`}
-                >
-                  {/* Highlighted lowest-PM2.5 window */}
-                  <rect
-                    x={bestX1}
-                    y={padTop}
-                    width={Math.max(24, bestX2 - bestX1)}
-                    height={plotH}
-                    fill="rgba(15, 118, 110, 0.10)"
-                  />
-
-                  {/* Horizontal reference grid lines */}
-                  {[0.25, 0.5, 0.75, 1].map((ratio) => {
-                    const y = padTop + plotH * (1 - ratio);
-                    return (
-                      <line
-                        key={ratio}
-                        x1={padX}
-                        x2={svgW - padX}
-                        y1={y}
-                        y2={y}
-                        stroke="#E2E8F0"
-                        strokeDasharray="3 3"
-                      />
-                    );
-                  })}
-
-                  {areaStr && (
-                    <polygon points={areaStr} fill="rgba(15, 118, 110, 0.12)" />
-                  )}
-
-                  {polylineStr && (
-                    <polyline
-                      fill="none"
-                      stroke="#0F766E"
-                      strokeWidth="2.25"
-                      strokeLinejoin="round"
-                      strokeLinecap="round"
-                      points={polylineStr}
-                    />
-                  )}
-
-                  {/* Interactive hover targets */}
-                  {points.map((pt) => (
-                    <g key={pt.hourLabel}>
-                      <circle
-                        cx={pt.x}
-                        cy={pt.y}
-                        r={activePoint?.idx === pt.idx ? 4.5 : 2.2}
-                        fill={activePoint?.idx === pt.idx ? '#0F766E' : '#FFFFFF'}
-                        stroke="#0F766E"
-                        strokeWidth="1.5"
-                      />
-                      <rect
-                        x={pt.x - plotW / Math.max(1, points.length) / 2}
-                        y={padTop}
-                        width={plotW / Math.max(1, points.length)}
-                        height={plotH + padBottom}
-                        fill="transparent"
-                        className="cursor-crosshair"
-                        onMouseEnter={() => setHoveredHourIndex(pt.idx)}
-                        onMouseLeave={() => setHoveredHourIndex(null)}
-                      />
-                    </g>
-                  ))}
-
-                  {/* X-axis labels every 4 hours */}
-                  {points
-                    .filter((_, idx) => idx % 4 === 0 || idx === points.length - 1)
-                    .map((pt) => (
-                      <text
-                        key={`label-${pt.hourLabel}`}
-                        x={pt.x}
-                        y={svgH - 6}
-                        textAnchor="middle"
-                        className="fill-slate-500 text-[10px] font-mono"
-                      >
-                        {pt.hourLabel}
-                      </text>
-                    ))}
-                </svg>
-              </div>
-            </div>
+            <DiurnalSmogChart
+              city={airQuality.city}
+              hourly={airQuality.hourly}
+              ventilation={ventilation}
+            />
           </div>
         </div>
       </div>

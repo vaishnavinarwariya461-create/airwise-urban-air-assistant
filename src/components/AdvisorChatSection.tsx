@@ -81,7 +81,9 @@ export const AdvisorChatSection: React.FC<AdvisorChatSectionProps> = ({
         {/* Right Conversation Thread */}
         <div className="lg:col-span-8 rounded-xl border border-slate-200 bg-white overflow-hidden">
           <div
+            role="log"
             aria-live="polite"
+            aria-label={`Conversation with AirWise advisor about ${cityName}`}
             className="h-96 overflow-y-auto p-5 space-y-4 bg-slate-50/40"
           >
             {messages.length === 0 ? (

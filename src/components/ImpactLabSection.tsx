@@ -145,6 +145,7 @@ export const ImpactLabSection: React.FC<ImpactLabSectionProps> = ({
                   max={1000}
                   step={1}
                   value={communityHouseholds}
+                  aria-valuetext={`${communityHouseholds} households`}
                   onChange={(e) => setCommunityHouseholds(Number(e.target.value))}
                   className="w-full accent-teal-700 cursor-pointer"
                 />

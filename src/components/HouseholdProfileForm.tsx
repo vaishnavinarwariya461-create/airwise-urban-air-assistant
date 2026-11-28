@@ -73,10 +73,10 @@ export const HouseholdProfileForm: React.FC<HouseholdProfileFormProps> = ({
 
         <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
           {/* Sensitive Household Members */}
-          <div>
-            <span className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-2">
+          <fieldset>
+            <legend className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-2">
               Sensitive Members
-            </span>
+            </legend>
             <div className="grid grid-cols-1 gap-2">
               {SENSITIVE_OPTIONS.map((opt) => {
                 const checked = profile.sensitiveGroups.includes(opt.id);
@@ -100,14 +100,17 @@ export const HouseholdProfileForm: React.FC<HouseholdProfileFormProps> = ({
                 );
               })}
             </div>
-          </div>
+          </fieldset>
 
           {/* Primary Commute Mode */}
           <div>
-            <span className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-2">
+            <span
+              id="commute-group-label"
+              className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-2"
+            >
               Primary Daily Commute
             </span>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Primary daily commute mode">
+            <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="commute-group-label">
               {COMMUTE_OPTIONS.map((opt) => {
                 const active = profile.commuteMode === opt.id;
                 return (
