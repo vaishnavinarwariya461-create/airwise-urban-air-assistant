@@ -4,7 +4,7 @@ import type {
   HomeVentilationSetup,
   HouseholdProfile,
   SensitiveMemberGroup,
-} from '../types/airQuality';
+} from '../types/airQuality.ts';
 
 const VALID_SENSITIVE_GROUPS = new Set<SensitiveMemberGroup>([
   'infants_toddlers',

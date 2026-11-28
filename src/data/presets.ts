@@ -2,7 +2,7 @@ import type {
   ActionRecommendation,
   AirQualitySnapshot,
   HouseholdProfile,
-} from '../types/airQuality';
+} from '../types/airQuality.ts';
 
 function buildDiurnalCurve(
   basePm25: number,

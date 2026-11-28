@@ -4,17 +4,17 @@ import type {
   AqiSeverityLevel,
   InversionRiskLevel,
   TailoredActionPlan,
-} from '../types/airQuality';
+} from '../types/airQuality.ts';
 import {
   BASELINE_ACTION_PLAN,
   CITY_PRESETS,
   DEFAULT_HOUSEHOLD_PROFILE,
-} from '../data/presets';
+} from '../data/presets.ts';
 import {
   sanitizeShortText,
   validateCityQuery,
   validateHouseholdProfile,
-} from './validators';
+} from './validators.ts';
 
 export {
   BASELINE_ACTION_PLAN,
