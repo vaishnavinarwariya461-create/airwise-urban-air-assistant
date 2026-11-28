@@ -149,7 +149,7 @@ export const ImpactLabSection: React.FC<ImpactLabSectionProps> = ({
                   onChange={(e) => setCommunityHouseholds(Number(e.target.value))}
                   className="w-full accent-teal-700 cursor-pointer"
                 />
-                <div className="flex justify-between text-[11px] font-mono text-slate-400 mt-1">
+                <div className="flex justify-between text-[11px] font-mono text-slate-600 mt-1">
                   <span>1 home</span>
                   <span>250 homes</span>
                   <span>500 homes</span>

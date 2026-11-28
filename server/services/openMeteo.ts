@@ -3,14 +3,43 @@ import type { AirQualitySnapshot, HourlyAirPoint } from '../../src/types/airQual
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 5000;
+const MAX_CACHE_ENTRIES = 200;
 
 const aqiCache = new Map<string, { snapshot: AirQualitySnapshot; expiresAt: number }>();
+
+/**
+ * Clears the in-memory Open-Meteo telemetry cache (used in deterministic tests).
+ */
+export function clearAirQualityCache(): void {
+  aqiCache.clear();
+}
+
+function writeCacheEntry(key: string, snapshot: AirQualitySnapshot): void {
+  const now = Date.now();
+  if (aqiCache.size >= MAX_CACHE_ENTRIES) {
+    for (const [entryKey, entry] of aqiCache.entries()) {
+      if (entry.expiresAt <= now) {
+        aqiCache.delete(entryKey);
+      }
+    }
+    if (aqiCache.size >= MAX_CACHE_ENTRIES) {
+      const oldestKey = aqiCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        aqiCache.delete(oldestKey);
+      }
+    }
+  }
+  aqiCache.set(key, { snapshot, expiresAt: now + CACHE_TTL_MS });
+}
 
 /**
  * Fetches live geocoding, air quality, and weather telemetry for a city via Open-Meteo.
  * Results are cached in memory for 10 minutes to minimize external API calls.
  */
-export async function fetchLiveCityAirQuality(cityQuery: string): Promise<AirQualitySnapshot> {
+export async function fetchLiveCityAirQuality(
+  cityQuery: string,
+  fetchFn: typeof fetch = fetch,
+): Promise<AirQualitySnapshot> {
   const cacheKey = cityQuery.toLowerCase();
   const cached = aqiCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
@@ -18,7 +47,7 @@ export async function fetchLiveCityAirQuality(cityQuery: string): Promise<AirQua
   }
 
   const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(cityQuery)}&count=1&language=en&format=json`;
-  const geoRes = await fetch(geoUrl, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  const geoRes = await fetchFn(geoUrl, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   if (!geoRes.ok) {
     throw new Error(`Geocoding service responded with status ${geoRes.status}`);
   }
@@ -46,8 +75,8 @@ export async function fetchLiveCityAirQuality(cityQuery: string): Promise<AirQua
   const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(String(lat))}&longitude=${encodeURIComponent(String(lon))}&current=temperature_2m,wind_speed_10m&timezone=auto`;
 
   const [aqRes, weatherRes] = await Promise.all([
-    fetch(aqUrl, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
-    fetch(weatherUrl, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+    fetchFn(aqUrl, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
+    fetchFn(weatherUrl, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }),
   ]);
 
   if (!aqRes.ok) {
@@ -122,6 +151,6 @@ export async function fetchLiveCityAirQuality(cityQuery: string): Promise<AirQua
     hourly,
   };
 
-  aqiCache.set(cacheKey, { snapshot, expiresAt: Date.now() + CACHE_TTL_MS });
+  writeCacheEntry(cacheKey, snapshot);
   return snapshot;
 }

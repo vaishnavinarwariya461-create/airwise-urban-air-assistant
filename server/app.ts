@@ -16,20 +16,42 @@ import {
 
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX_REQUESTS = 30;
+const MAX_TRACKED_IPS = 500;
+
+export interface ApiAppOptions {
+  rateLimitMaxRequests?: number;
+}
 
 /**
- * Creates a lightweight per-IP sliding-window rate limiter for AI endpoints.
+ * Creates a bounded per-IP sliding-window rate limiter for AI endpoints.
  */
-function createRateLimiter() {
+function createRateLimiter(maxRequests: number) {
   const hits = new Map<string, number[]>();
+
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const key = req.ip || 'unknown';
     const now = Date.now();
     const recent = (hits.get(key) ?? []).filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
-    if (recent.length >= RATE_LIMIT_MAX_REQUESTS) {
+
+    if (recent.length >= maxRequests) {
       res.status(429).json({ error: 'Too many requests. Please wait a minute and try again.' });
       return;
     }
+
+    if (hits.size >= MAX_TRACKED_IPS && !hits.has(key)) {
+      for (const [ip, timestamps] of hits.entries()) {
+        if (timestamps.every((ts) => now - ts >= RATE_LIMIT_WINDOW_MS)) {
+          hits.delete(ip);
+        }
+      }
+      if (hits.size >= MAX_TRACKED_IPS) {
+        const oldestIp = hits.keys().next().value;
+        if (oldestIp !== undefined) {
+          hits.delete(oldestIp);
+        }
+      }
+    }
+
     recent.push(now);
     hits.set(key, recent);
     next();
@@ -39,10 +61,13 @@ function createRateLimiter() {
 /**
  * Builds and returns the configured Express API application (without binding a port).
  */
-export function createApiApp() {
+export function createApiApp(options: ApiAppOptions = {}) {
   const app = express();
-  const aiRateLimiter = createRateLimiter();
+  const aiRateLimiter = createRateLimiter(
+    options.rateLimitMaxRequests ?? RATE_LIMIT_MAX_REQUESTS,
+  );
 
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
 
@@ -50,6 +75,13 @@ export function createApiApp() {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=()');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
+    next();
+  });
+
+  app.use('/api/assistant', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
     next();
   });
 
@@ -111,7 +143,9 @@ export function createApiApp() {
       return;
     }
 
-    const history = Array.isArray(req.body?.history) ? (req.body.history as ChatMessage[]) : [];
+    const history = Array.isArray(req.body?.history)
+      ? (req.body.history as ChatMessage[]).slice(-6)
+      : [];
 
     try {
       const result = await generateAdvisorReply(
@@ -126,6 +160,34 @@ export function createApiApp() {
       res.status(formatted.status).json({ error: formatted.message });
     }
   });
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.use(
+    (
+      err: Error & { type?: string; status?: number },
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) => {
+      if (res.headersSent) {
+        next(err);
+        return;
+      }
+      if (err.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+        res.status(400).json({ error: 'Invalid JSON request payload.' });
+        return;
+      }
+      if (err.type === 'entity.too.large' || err.status === 413) {
+        res.status(413).json({ error: 'Request payload exceeds maximum allowed size.' });
+        return;
+      }
+      console.error('[AirWise API Error]', err.message);
+      res.status(500).json({ error: 'Internal server error.' });
+    },
+  );
 
   return app;
 }

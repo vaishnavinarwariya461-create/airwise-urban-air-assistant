@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { TopNav } from './components/TopNav';
 import { CityTelemetryPanel } from './components/CityTelemetryPanel';
 import { HouseholdProfileForm } from './components/HouseholdProfileForm';
@@ -6,10 +6,9 @@ import { ActionPlanSection } from './components/ActionPlanSection';
 import { ImpactLabSection } from './components/ImpactLabSection';
 import { AdvisorChatSection } from './components/AdvisorChatSection';
 import {
-  BASELINE_ACTION_PLAN,
+  buildBaselinePlan,
   CITY_PRESETS,
   DEFAULT_HOUSEHOLD_PROFILE,
-  estimateVentilationWindow,
 } from './lib/airQuality';
 import type {
   AirQualitySnapshot,
@@ -18,19 +17,10 @@ import type {
   TailoredActionPlan,
 } from './types/airQuality';
 
-function buildBaselinePlan(air: AirQualitySnapshot): TailoredActionPlan {
-  const win = estimateVentilationWindow(air.hourly);
-  return {
-    city: air.city,
-    generatedAt: 'Baseline Protocol',
-    summary: `${air.city} is currently recording US AQI ${air.usAqi} (PM2.5 ${air.pm25.toFixed(1)} µg/m³) with ${air.inversionRisk.toLowerCase()} thermal inversion trapping near street level. Prioritize indoor HEPA sealing during morning and late-evening peaks while shifting essential trips to midday.`,
-    ventilationVerdict: win.shouldKeepSealed
-      ? `Keep exterior windows sealed today. Even the lowest-smog window (${win.bestStartHour}–${win.bestEndHour}) averages ${win.bestAvgPm25} µg/m³ PM2.5; rely on active indoor filtration instead.`
-      : `Brief 15-minute cross-ventilation is safest between ${win.bestStartHour} and ${win.bestEndHour} (~${win.bestAvgPm25} µg/m³ PM2.5), then seal frames before ${win.worstHour} rush peaks.`,
-    actions: BASELINE_ACTION_PLAN,
-  };
-}
-
+/**
+ * Root AirWise application coordinating live atmospheric telemetry, tailored Gemini plans,
+ * personal/community impact simulation, and context-aware family chat.
+ */
 export default function App() {
   const [airQuality, setAirQuality] = useState<AirQualitySnapshot>(CITY_PRESETS[0]);
   const [isLoadingCity, setIsLoadingCity] = useState(false);
@@ -49,12 +39,31 @@ export default function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isSendingChat, setIsSendingChat] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [statusAnnouncement, setStatusAnnouncement] = useState('');
+
+  const cityAbortRef = useRef<AbortController | null>(null);
+  const planAbortRef = useRef<AbortController | null>(null);
+  const messagesRef = useRef<ChatMessage[]>(messages);
+  messagesRef.current = messages;
+
+  useEffect(() => {
+    return () => {
+      cityAbortRef.current?.abort();
+      planAbortRef.current?.abort();
+    };
+  }, []);
 
   const handleSearchCity = useCallback(async (cityName: string) => {
+    cityAbortRef.current?.abort();
+    const controller = new AbortController();
+    cityAbortRef.current = controller;
+
     setIsLoadingCity(true);
     setCityError(null);
     try {
-      const res = await fetch(`/api/air-quality?city=${encodeURIComponent(cityName)}`);
+      const res = await fetch(`/api/air-quality?city=${encodeURIComponent(cityName)}`, {
+        signal: controller.signal,
+      });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data?.error || 'Could not fetch air quality for that city.');
@@ -65,25 +74,40 @@ export default function App() {
       setIsAiGenerated(false);
       setAdoptedIds(['baseline-1', 'baseline-2']);
       setPlanError(null);
+      setStatusAnnouncement(
+        `Loaded live air quality for ${nextAir.city}: US AQI ${nextAir.usAqi}, PM2.5 ${nextAir.pm25.toFixed(1)} micrograms per cubic meter.`,
+      );
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setCityError(
         err instanceof Error ? err.message : 'Unable to look up city air quality right now.',
       );
     } finally {
-      setIsLoadingCity(false);
+      if (cityAbortRef.current === controller) {
+        setIsLoadingCity(false);
+      }
     }
   }, []);
 
   const handleSelectPreset = useCallback((preset: AirQualitySnapshot) => {
+    cityAbortRef.current?.abort();
+    setIsLoadingCity(false);
     setCityError(null);
     setAirQuality(preset);
     setPlan(buildBaselinePlan(preset));
     setIsAiGenerated(false);
     setAdoptedIds(['baseline-1', 'baseline-2']);
     setPlanError(null);
+    setStatusAnnouncement(
+      `Selected ${preset.city} baseline scenario: US AQI ${preset.usAqi}.`,
+    );
   }, []);
 
   const handleGeneratePlan = useCallback(async () => {
+    planAbortRef.current?.abort();
+    const controller = new AbortController();
+    planAbortRef.current = controller;
+
     setIsGeneratingPlan(true);
     setPlanError(null);
 
@@ -96,6 +120,7 @@ export default function App() {
       const res = await fetch('/api/assistant/plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           airQuality,
           householdProfile: profile,
@@ -109,12 +134,18 @@ export default function App() {
       setPlan(nextPlan);
       setIsAiGenerated(true);
       setAdoptedIds(nextPlan.actions.slice(0, 2).map((a) => a.id));
+      setStatusAnnouncement(
+        `Updated tailored winter smog action plan for ${nextPlan.city} with ${nextPlan.actions.length} recommendations.`,
+      );
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       setPlanError(
         err instanceof Error ? err.message : 'Unable to generate plan right now.',
       );
     } finally {
-      setIsGeneratingPlan(false);
+      if (planAbortRef.current === controller) {
+        setIsGeneratingPlan(false);
+      }
     }
   }, [airQuality, profile]);
 
@@ -137,6 +168,7 @@ export default function App() {
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       };
 
+      const priorHistory = messagesRef.current.slice(-6);
       setMessages((prev) => [...prev, userMsg]);
       setIsSendingChat(true);
       setChatError(null);
@@ -147,7 +179,7 @@ export default function App() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             message: text,
-            history: messages.slice(-6),
+            history: priorHistory,
             airQuality,
             householdProfile: profile,
           }),
@@ -172,7 +204,7 @@ export default function App() {
         setIsSendingChat(false);
       }
     },
-    [airQuality, messages, profile],
+    [airQuality, profile],
   );
 
   return (
@@ -183,6 +215,10 @@ export default function App() {
       >
         Skip to main content
       </a>
+
+      <div aria-live="polite" className="sr-only">
+        {statusAnnouncement}
+      </div>
 
       <TopNav onGeneratePlan={handleGeneratePlan} isGenerating={isGeneratingPlan} />
 
@@ -231,7 +267,7 @@ export default function App() {
       </main>
 
       <footer className="border-t border-slate-200 bg-white py-6">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <p>
             AirWise Urban Air Quality Assistant · Live telemetry via Open-Meteo · Guidance powered by Gemini
           </p>

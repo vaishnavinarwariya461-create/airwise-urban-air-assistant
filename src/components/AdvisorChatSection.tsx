@@ -119,7 +119,7 @@ export const AdvisorChatSection: React.FC<AdvisorChatSectionProps> = ({
                       </ul>
                     )}
                   </div>
-                  <span className="mt-1 text-[11px] font-mono text-slate-400">
+                  <span className="mt-1 text-[11px] font-mono text-slate-600">
                     {msg.role === 'user' ? 'You' : 'AirWise'} · {msg.timestamp}
                   </span>
                 </div>
@@ -155,7 +155,7 @@ export const AdvisorChatSection: React.FC<AdvisorChatSectionProps> = ({
               onChange={(e) => setDraft(e.target.value)}
               maxLength={500}
               placeholder={`Ask about ${cityName} smog, masks, purifiers, or commutes...`}
-              className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+              className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
             />
             <button
               type="submit"

@@ -97,7 +97,7 @@ export const CityTelemetryPanel: React.FC<CityTelemetryPanelProps> = ({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Enter city (e.g., Delhi, Milan, Salt Lake City)"
-                  className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+                  className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                 />
               </div>
               <button
@@ -253,49 +253,23 @@ export const CityTelemetryPanel: React.FC<CityTelemetryPanelProps> = ({
 
               {/* 4-Column Pollutant Strip */}
               <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4 pb-5 border-b border-slate-200">
-                <div>
-                  <span className="text-xs font-medium text-slate-500">Fine PM2.5</span>
-                  <div className="mt-1 flex items-baseline">
-                    <span className="font-mono text-2xl font-semibold text-slate-900 tabular-nums">
-                      {airQuality.pm25.toFixed(1)}
-                    </span>
-                    <span className="ml-1.5 font-mono text-xs text-slate-500">µg/m³</span>
+                {[
+                  { label: 'Fine PM2.5', value: airQuality.pm25, note: 'WHO 24h limit: 15' },
+                  { label: 'Coarse PM10', value: airQuality.pm10, note: 'Road dust & soot' },
+                  { label: 'Traffic NO₂', value: airQuality.no2, note: 'Tailpipe & heating' },
+                  { label: 'Ground O₃', value: airQuality.o3, note: 'Photochemical ozone' },
+                ].map((metric) => (
+                  <div key={metric.label}>
+                    <span className="text-xs font-medium text-slate-600">{metric.label}</span>
+                    <div className="mt-1 flex items-baseline">
+                      <span className="font-mono text-2xl font-semibold text-slate-900 tabular-nums">
+                        {metric.value.toFixed(1)}
+                      </span>
+                      <span className="ml-1.5 font-mono text-xs text-slate-600">µg/m³</span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-slate-600">{metric.note}</p>
                   </div>
-                  <p className="mt-0.5 text-xs text-slate-500">WHO 24h limit: 15</p>
-                </div>
-
-                <div>
-                  <span className="text-xs font-medium text-slate-500">Coarse PM10</span>
-                  <div className="mt-1 flex items-baseline">
-                    <span className="font-mono text-2xl font-semibold text-slate-900 tabular-nums">
-                      {airQuality.pm10.toFixed(1)}
-                    </span>
-                    <span className="ml-1.5 font-mono text-xs text-slate-500">µg/m³</span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate-500">Road dust &amp; soot</p>
-                </div>
-
-                <div>
-                  <span className="text-xs font-medium text-slate-500">Traffic NO₂</span>
-                  <div className="mt-1 flex items-baseline">
-                    <span className="font-mono text-2xl font-semibold text-slate-900 tabular-nums">
-                      {airQuality.no2.toFixed(1)}
-                    </span>
-                    <span className="ml-1.5 font-mono text-xs text-slate-500">µg/m³</span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate-500">Tailpipe &amp; heating</p>
-                </div>
-
-                <div>
-                  <span className="text-xs font-medium text-slate-500">Ground O₃</span>
-                  <div className="mt-1 flex items-baseline">
-                    <span className="font-mono text-2xl font-semibold text-slate-900 tabular-nums">
-                      {airQuality.o3.toFixed(1)}
-                    </span>
-                    <span className="ml-1.5 font-mono text-xs text-slate-500">µg/m³</span>
-                  </div>
-                  <p className="mt-0.5 text-xs text-slate-500">Photochemical ozone</p>
-                </div>
+                ))}
               </div>
             </div>
 

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import type {
   CommuteMode,
   DailyPriority,
@@ -35,12 +35,36 @@ export const HouseholdProfileForm: React.FC<HouseholdProfileFormProps> = ({
   onSubmit,
   isGenerating,
 }) => {
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
   const toggleSensitive = (group: SensitiveMemberGroup) => {
     const exists = profile.sensitiveGroups.includes(group);
     const nextGroups = exists
       ? profile.sensitiveGroups.filter((g) => g !== group)
       : [...profile.sensitiveGroups, group];
     onChange({ ...profile, sensitiveGroups: nextGroups });
+  };
+
+  const handleCommuteKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    idx: number,
+  ) => {
+    let nextIdx: number | null = null;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIdx = (idx + 1) % COMMUTE_OPTIONS.length;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIdx = (idx - 1 + COMMUTE_OPTIONS.length) % COMMUTE_OPTIONS.length;
+    } else if (e.key === 'Home') {
+      nextIdx = 0;
+    } else if (e.key === 'End') {
+      nextIdx = COMMUTE_OPTIONS.length - 1;
+    }
+
+    if (nextIdx !== null) {
+      e.preventDefault();
+      onChange({ ...profile, commuteMode: COMMUTE_OPTIONS[nextIdx].id });
+      radioRefs.current[nextIdx]?.focus();
+    }
   };
 
   return (
@@ -111,15 +135,20 @@ export const HouseholdProfileForm: React.FC<HouseholdProfileFormProps> = ({
               Primary Daily Commute
             </span>
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="commute-group-label">
-              {COMMUTE_OPTIONS.map((opt) => {
+              {COMMUTE_OPTIONS.map((opt, idx) => {
                 const active = profile.commuteMode === opt.id;
                 return (
                   <button
                     key={opt.id}
+                    ref={(el) => {
+                      radioRefs.current[idx] = el;
+                    }}
                     type="button"
                     role="radio"
                     aria-checked={active}
+                    tabIndex={active ? 0 : -1}
                     onClick={() => onChange({ ...profile, commuteMode: opt.id })}
+                    onKeyDown={(e) => handleCommuteKeyDown(e, idx)}
                     className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${
                       active
                         ? 'border-slate-900 bg-slate-900 text-white'
@@ -226,9 +255,9 @@ export const HouseholdProfileForm: React.FC<HouseholdProfileFormProps> = ({
                 onChange({ ...profile, lifestyleNotes: e.target.value })
               }
               placeholder="e.g., 8 AM school drop-off, evening dog walk, older windows..."
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
             />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-600">
               Used directly to personalize your smog timeline and indoor hacks.
             </p>
           </div>

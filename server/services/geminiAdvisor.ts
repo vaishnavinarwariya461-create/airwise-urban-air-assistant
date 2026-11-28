@@ -30,12 +30,21 @@ function getGeminiClient(): GoogleGenAI {
 }
 
 /**
- * Strips optional Markdown code fences from LLM JSON responses before parsing.
+ * Strips optional Markdown code fences or surrounding prose from LLM JSON responses before parsing.
  */
 export function extractJsonText(raw: string): string {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return fenced ? fenced[1].trim() : trimmed;
+  const unwrapped = fenced ? fenced[1].trim() : trimmed;
+  if (unwrapped.startsWith('{') || unwrapped.startsWith('[')) {
+    return unwrapped;
+  }
+  const firstBrace = unwrapped.indexOf('{');
+  const lastBrace = unwrapped.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    return unwrapped.slice(firstBrace, lastBrace + 1);
+  }
+  return unwrapped;
 }
 
 async function callGeminiJsonWithRetry<T>(fn: () => Promise<string | undefined>): Promise<T> {

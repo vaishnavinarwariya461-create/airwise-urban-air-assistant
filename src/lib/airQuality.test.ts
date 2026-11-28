@@ -2,8 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BASELINE_ACTION_PLAN,
+  buildBaselinePlan,
   calculateAdoptedImpact,
   calculateThermalInversionRisk,
+  CITY_PRESETS,
   estimateVentilationWindow,
   getAqiSeverity,
   sanitizeShortText,
@@ -11,6 +13,18 @@ import {
   validateHouseholdProfile,
 } from './airQuality';
 import { formatActionPlanText } from './planExport';
+
+test('buildBaselinePlan adapts ventilation verdict to city smog severity', () => {
+  const delhiPlan = buildBaselinePlan(CITY_PRESETS[0]);
+  assert.equal(delhiPlan.city, 'New Delhi');
+  assert.match(delhiPlan.ventilationVerdict, /Keep exterior windows sealed/);
+  assert.equal(delhiPlan.actions.length, BASELINE_ACTION_PLAN.length);
+
+  const london = CITY_PRESETS.find((c) => c.city === 'London');
+  assert.ok(london);
+  const londonPlan = buildBaselinePlan(london);
+  assert.match(londonPlan.ventilationVerdict, /Brief 15-minute cross-ventilation/);
+});
 
 test('getAqiSeverity maps AQI brackets to explicit non-hue-only labels', () => {
   assert.equal(getAqiSeverity(35).level, 'good');
