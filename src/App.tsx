@@ -17,6 +17,25 @@ import type {
   TailoredActionPlan,
 } from './types/airQuality';
 
+async function parseJsonResponse<T>(res: Response, fallbackError: string): Promise<T> {
+  const raw = await res.text();
+  let parsed: (T & { error?: string }) | null = null;
+  if (raw) {
+    try {
+      parsed = JSON.parse(raw) as T & { error?: string };
+    } catch {
+      parsed = null;
+    }
+  }
+  if (!res.ok) {
+    throw new Error(parsed?.error || `${fallbackError} (HTTP ${res.status}).`);
+  }
+  if (!parsed) {
+    throw new Error(`${fallbackError} Unexpected response format from server.`);
+  }
+  return parsed;
+}
+
 /**
  * Root AirWise application coordinating live atmospheric telemetry, tailored Gemini plans,
  * personal/community impact simulation, and context-aware family chat.
@@ -64,11 +83,10 @@ export default function App() {
       const res = await fetch(`/api/air-quality?city=${encodeURIComponent(cityName)}`, {
         signal: controller.signal,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || 'Could not fetch air quality for that city.');
-      }
-      const nextAir = data as AirQualitySnapshot;
+      const nextAir = await parseJsonResponse<AirQualitySnapshot>(
+        res,
+        'Could not fetch air quality for that city.',
+      );
       setAirQuality(nextAir);
       setPlan(buildBaselinePlan(nextAir));
       setIsAiGenerated(false);
@@ -126,11 +144,10 @@ export default function App() {
           householdProfile: profile,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data?.error || 'Failed to generate tailored family plan.');
-      }
-      const nextPlan = data as TailoredActionPlan;
+      const nextPlan = await parseJsonResponse<TailoredActionPlan>(
+        res,
+        'Failed to generate tailored family plan.',
+      );
       setPlan(nextPlan);
       setIsAiGenerated(true);
       setAdoptedIds(nextPlan.actions.slice(0, 2).map((a) => a.id));
@@ -184,10 +201,10 @@ export default function App() {
             householdProfile: profile,
           }),
         });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data?.error || 'Unable to get advisor response.');
-        }
+        const data = await parseJsonResponse<{ reply: string; keyTakeaways?: string[] }>(
+          res,
+          'Unable to get advisor response.',
+        );
         const assistantMsg: ChatMessage = {
           id: `assistant-${Date.now()}`,
           role: 'assistant',
